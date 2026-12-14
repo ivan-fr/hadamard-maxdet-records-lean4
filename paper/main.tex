@@ -1,0 +1,502 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs,array,multirow}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage[colorlinks=true,linkcolor=blue!60!black,citecolor=teal!70!black,urlcolor=blue!60!black]{hyperref}
+\usepackage{microtype}
+\usepackage{enumitem}
+
+\hypersetup{
+  pdftitle={New Lower Bounds for the Hadamard Maximal Determinant Problem at Orders n = 1 (mod 4) with End-to-End Formal Verification in Lean 4},
+  pdfauthor={Ivan Besevic},
+  pdfsubject={Hadamard Maximal Determinant Problem; Formal Verification; Lean 4},
+  pdfkeywords={Hadamard maximal determinant, 3-normalized Hadamard matrices, Orrick-Solomon theorem, excess, Lean 4, Mathlib, formal verification}
+}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\Q}{\mathbb{Q}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\one}{\mathbf{1}}
+\newcommand{\abs}[1]{\lvert #1 \rvert}
+
+\title{\textbf{New Lower Bounds for the Hadamard Maximal Determinant Problem\\
+at Orders $n \equiv 1 \pmod{4}$ with End-to-End Formal Verification in Lean 4}}
+
+\author{Ivan Be\v{s}evi\'{c}\thanks{ORCID: \href{https://orcid.org/0009-0004-4124-1465}{0009-0004-4124-1465}.}\\
+\small Independent Researcher}
+
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We establish seven new constructive lower bounds for the Hadamard maximal determinant problem at orders $n \equiv 1 \pmod{4}$, namely
+$n \in \{81, 89, 93, 97, 105, 109, 117\}$,
+improving the previously best-known lower bounds tabulated by Orrick (2003--2005) by between $+1.67\%$ and $+22.18\%$.
+Each lower bound arises from an explicit $3$-normalized Hadamard matrix $N_m$ of order $m = n - 1 = 4k$ lifted via the Orrick--Solomon rank-$1$ bordering construction $\Gamma(N_m)$ to an $n \times n$ sign matrix with exact integer determinant $\abs{\det \Gamma(N_m)} = 2^{4k}\,\mu\,k^{2k-1}$, where $\mu = (2m + \nu(N_m))/4$ and $\nu(N_m)$ denotes the excess of $N_m$.
+In particular:
+(i) at $n = 109$ ($m = 108$), our witness $N_{108}$ achieves $\nu(N_{108}) = 1044$, which we prove attains the exact theoretical maximum $\nu_{108}^* = 1044$ over all $3$-normalized Hadamard matrices of order $108$ (with row-sum spectrum $\{0^3, 4^{27}, 12^{78}\}$), raising the determinant lower bound by $+22.18\%$ to $0.7920\,B_{109}$;
+(ii) at $n = 81$, $97$, and $109$, the effective excess $m + \nu(N_m)$ strictly exceeds Best's absolute bordered-Hadamard ceiling $m\sqrt{m}$, proving that these matrices outperform every bordered Hadamard matrix of their respective orders; and
+(iii) at $n = 89$ and $93$, $m + \nu(N_m)$ exceeds the Kounias--Farmakis upper bound $\sigma_m^*$, while at $n = 105$ it matches $\sigma_{104}^* = 1056$.
+
+To eliminate any possibility of transcription, rounding, or implementation error, all seven existential theorems are formally verified end-to-end inside the Lean 4 + Mathlib kernel without \texttt{sorry}, \texttt{native\_decide}, or custom axioms: our formalization proves Orrick--Solomon Theorem 3.1 symbolically via a $2 \times 2$ block Schur complement, proves the soundness of a bit-parallel SWAR popcount checker for $128$-bit packed rows, and concludes $\exists X \in \{\pm 1\}^{n \times n},\, \abs{\det X} = 2^m\,\mu\,k^{2k-1}$ depending strictly on the standard foundational axioms \texttt{[propext, Classical.choice, Quot.sound]}.
+Independent read-only verification is additionally provided by a zero-dependency Python fraction-free Bareiss integer determinant verifier and a zero-warning C99 $10$-prime $310$-bit Chinese Remainder Theorem verifier.
+\end{abstract}
+
+\section{Introduction}
+
+Let $g(n)$ denote the maximum value of $\abs{\det X}$ over all $n \times n$ sign matrices $X \in \{-1, +1\}^{n \times n}$.
+Hadamard's classical inequality~\cite{Hadamard1893} states that $g(n) \le n^{n/2}$, with equality if and only if $X$ is a Hadamard matrix ($X X^\top = n I_n$), which requires $n \in \{1, 2\}$ or $n \equiv 0 \pmod{4}$.
+When $n \not\equiv 0 \pmod{4}$, sharper upper bounds depend on the residue class of $n \bmod 4$.
+For $n \equiv 1 \pmod{4}$, Barba~\cite{Barba1933} proved that
+\begin{equation}\label{eq:barba}
+  g(n) \;\le\; B_n^{\pm 1} \;:=\; \sqrt{2n - 1}\,(n - 1)^{(n-1)/2},
+\end{equation}
+and for $n \equiv 2, 3 \pmod{4}$, tighter Gram-matrix bounds were established by Ehlich~\cite{Ehlich1964} and Wojtas; see the comprehensive survey by Browne, Egan, Hegarty, and \'{O}~Cath\'{a}in~\cite{BEHO2021}.
+
+Because every $n \times n$ sign matrix can be normalized to have $+1$ in its first row and first column and transformed to a $\{0, 1\}$-matrix of order $n-1$ at the cost of a factor $2^{n-1}$, it is standard in the maximal determinant literature~\cite{OrrickTables,OrrickSolomon2007} to report the \emph{reduced determinant}
+\begin{equation}\label{eq:reduced-det}
+  D(X) \;:=\; \frac{\abs{\det X}}{2^{n-1}} \;\in\; \Z_{\ge 0}.
+\end{equation}
+Writing $n = 4k + 1$ and $m = 4k = n - 1$, Barba's bound in reduced determinant units becomes
+\begin{equation}\label{eq:barba-reduced}
+  D(X) \;\le\; B_n \;:=\; \frac{B_n^{\pm 1}}{2^{4k}} \;=\; \sqrt{2n - 1}\,k^{2k},
+\end{equation}
+and the \emph{Barba efficiency ratio} of a witness $X \in \{\pm 1\}^{n \times n}$ is $R_B(X) := D(X) / B_n \in [0, 1]$.
+
+Historically, general lower bounds for $n = 4k + 1$ were obtained by bordering a Hadamard matrix $H$ of order $m = 4k$ with a row and column of $\pm 1$'s, yielding reduced determinant
+\[
+  D\bigl(\mathrm{border}(H)\bigr) \;=\; \frac{m + \sigma(H)}{4}\,k^{2k-1},
+\]
+where $\sigma(H) = \sum_{i,j} H_{i,j}$ is the \emph{excess} of $H$~\cite{Best1977,FarmakisKounias1987,KouniasFarmakis1988}.
+Since Best~\cite{Best1977} proved $\sigma(H) \le m\sqrt{m}$ (further tightened to $\sigma(H) \le \sigma_m^*$ by Kounias and Farmakis~\cite{KouniasFarmakis1988}), bordered Hadamard matrices cannot exceed the factor $(m + \sigma_m^*)/4 \le (m + m\sqrt{m})/4$.
+A decisive breakthrough was introduced by Orrick and Solomon~\cite{OrrickSolomon2007}, who showed that modifying a \emph{$3$-normalized} Hadamard matrix $N$ of order $m = 4k$ by negating its first $k$ columns, flipping the top-left $3 \times k$ block back to $+1$, and bordering yields a sign matrix $\Gamma(N)$ of order $4k+1$ with
+\begin{equation}\label{eq:os-formula}
+  \abs{\det \Gamma(N)} \;=\; 2^{4k}\,\mu\,k^{2k-1}, \qquad
+  D(\Gamma(N)) \;=\; \mu\,k^{2k-1}, \qquad
+  \mu \;=\; \frac{2m + \nu(N)}{4},
+\end{equation}
+where $\nu(N) = \sum_{i,j} N_{i,j}$ is the excess of the $3$-normalized matrix $N$.
+Crucially, the factor $\mu = (m + (m + \nu(N)))/4$ replaces $\sigma(H)$ by the \emph{effective excess} $m + \nu(N)$, making it possible to surpass both $\sigma_m^*$ and Best's ceiling $m\sqrt{m}$ whenever $\nu(N) > m\sqrt{m} - m$.
+
+Recently, renewed computational interest in the Hadamard maximal determinant problem has led to improved bounds in the complementary congruence class $n \equiv 3 \pmod{4}$ (notably for $n = 51$ and orders between $103$ and $119$ via circulant-block sequence reconstruction~\cite{ButbaiaGukov2026}).
+By contrast, for $n \equiv 1 \pmod{4}$ in the range $81 \le n \le 117$, the benchmark lower bounds maintained by Orrick~\cite{OrrickTables} have stood for two decades.
+
+\paragraph{Contributions.}
+In this paper we present seven new explicit $3$-normalized Hadamard matrices of orders $m \in \{80, 88, 92, 96, 104, 108, 116\}$ that improve the known maximal determinant lower bounds for $n \in \{81, 89, 93, 97, 105, 109, 117\}$:
+\begin{enumerate}[leftmargin=1.8em,itemsep=2pt]
+  \item \textbf{Seven improved lower bounds for $n \equiv 1 \pmod{4}$.}
+  Relative to Orrick's tables~\cite{OrrickTables}, our witnesses increase $D(X)$ by $+4.08\%$ ($n=81$), $+2.73\%$ ($n=89$), $+1.67\%$ ($n=93$), $+3.12\%$ ($n=97$), $+9.87\%$ ($n=105$), $+22.18\%$ ($n=109$), and $+5.32\%$ ($n=117$).
+  At $n = 81, 97, 109$, the effective excess strictly exceeds Best's absolute bordered-Hadamard barrier $m\sqrt{m}$.
+
+  \item \textbf{Exact optimality within the $3$-normalized class at $n = 109$.}
+  We prove a sharp parity-constrained discrete convexity upper bound $\nu_m^*$ on the excess of any $3$-normalized Hadamard matrix of order $m = 4k$ (Proposition~\ref{prop:nu-bound}), and show that our $m = 108$ witness achieves $\nu(N_{108}) = 1044 = \nu_{108}^*$ with zero gap, making $\mu = 315$ provably optimal among all Orrick--Solomon Theorem 3.1 constructions of order $109$.
+  Our $n = 93$, $97$, and $81$ witnesses lie within $8$, $16$, and $16$ excess units ($98.99\%$, $98.18\%$, and $97.62\%$) of $\nu_m^*$, respectively.
+
+  \item \textbf{Zero-gap end-to-end formal verification in Lean 4 + Mathlib.}
+  Rather than verifying only orthogonality and excess informally, we formalize the entire mathematical chain inside Lean 4.36.0 + Mathlib: a clean $2 \times 2$ block Schur complement proof of Orrick--Solomon Theorem 3.1, a formally verified $64$-bit SWAR popcount checker for bit-packed rows, and pure-kernel \texttt{by decide} verification of all seven witnesses.
+  All seven top-level existential theorems depend strictly on \texttt{[propext, Classical.choice, Quot.sound]} with zero \texttt{sorry} and zero \texttt{native\_decide}.
+
+  \item \textbf{Independent multi-stack verification.}
+  Every witness file is SHA-256 checksummed and independently verified by (a) a stdlib-only Python fraction-free Bareiss exact integer determinant checker and (b) a standalone C99 $10$-prime $310$-bit Chinese Remainder Theorem determinant checker compiled with \texttt{-Wall -Wextra -Werror}.
+\end{enumerate}
+
+\section{Mathematical Background and Structural Bounds}
+
+Throughout this section, let $k \ge 1$, $m = 4k$, and $n = m + 1 = 4k + 1$.
+For a matrix $M \in \R^{m \times m}$, its \emph{excess} is $\nu(M) := \one^\top M \one = \sum_{i=0}^{m-1}\sum_{j=0}^{m-1} M_{i,j}$.
+
+\subsection{$3$-Normalized Hadamard Matrices and Exact Excess Ceilings}
+
+\begin{definition}[Canonical $3$-normalization~\cite{OrrickSolomon2007}]\label{def:3norm}
+A Hadamard matrix $N \in \{-1, +1\}^{m \times m}$ ($N N^\top = m I_m$) of order $m = 4k$ is \emph{$3$-normalized} if its first three rows partition the $4k$ columns into four equal blocks $B_0 = [0, k)$, $B_1 = [k, 2k)$, $B_2 = [2k, 3k)$, and $B_3 = [3k, 4k)$ according to
+\[
+  N_{0,c} = \begin{cases} +1 & c \in B_0 \cup B_1,\\ -1 & c \in B_2 \cup B_3, \end{cases}\quad
+  N_{1,c} = \begin{cases} +1 & c \in B_0 \cup B_2,\\ -1 & c \in B_1 \cup B_3, \end{cases}\quad
+  N_{2,c} = \begin{cases} +1 & c \in B_0 \cup B_3,\\ -1 & c \in B_1 \cup B_2. \end{cases}
+\]
+In particular, every entry in the upper-left $3 \times k$ block $(r \in \{0,1,2\},\, c \in B_0)$ equals $+1$.
+\end{definition}
+
+Every Hadamard matrix of order $4k$ can be brought into $3$-normalized form by signed row and column permutations; however, maximizing $\nu(N)$ over $3$-normalized Hadamard matrices is strictly more constrained than unconstrained Hadamard excess because the first three rows must have zero row sum and impose block-balance constraints on all remaining rows.
+
+\begin{proposition}[Exact discrete-convexity upper bound on $3$-normalized excess]\label{prop:nu-bound}
+Let $N \in \{-1, +1\}^{m \times m}$ be a $3$-normalized Hadamard matrix of order $m = 4k$ ($k \ge 1$), and let $r_i = \sum_{j=0}^{m-1} N_{i,j}$ denote its $i$-th row sum. Then:
+\begin{enumerate}[label=(\alph*),leftmargin=2em,itemsep=2pt]
+  \item $r_0 = r_1 = r_2 = 0$.
+  \item For every $i \in \{3, \dots, m-1\}$, the four quarter-block sums $s_{i,b} := \sum_{j \in B_b} N_{i,j}$ ($b \in \{0,1,2,3\}$) are all equal to a common integer $s_i \equiv k \pmod{2}$, so that $r_i = 4 s_i \equiv 4k \pmod{8}$.
+  \item The integers $s_3, \dots, s_{m-1}$ satisfy
+  \begin{equation}\label{eq:si-sphere}
+    \sum_{i=3}^{m-1} s_i^2 \;=\; k^2, \qquad \nu(N) \;=\; 4 \sum_{i=3}^{m-1} s_i.
+  \end{equation}
+  \item Let $t \ge 0$ be the largest integer with $t \equiv k \pmod{2}$ and $(m - 3)\,t^2 \le k^2$. Then
+  \begin{align}\label{eq:nu-star}
+    \nu(N) &\;\le\; \nu_m^* \;:=\; \max \left\{ 4\sum_{i=3}^{m-1} s_i \;:\; s_i \in \Z,\; s_i \equiv k \pmod{2},\; \sum_{i=3}^{m-1} s_i^2 = k^2 \right\} \nonumber\\
+           &\;\le\; 4\left\lfloor \frac{k^2 + (m-3)\,t(t+2)}{2t + 2} \right\rfloor.
+  \end{align}
+  Equality in the rightmost inequality holds if and only if $s_i \in \{t, t+2\}$ for all $i \in \{3, \dots, m-1\}$.
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+Part~(a) is immediate from Definition~\ref{def:3norm} since each of the first three rows contains $2k$ entries equal to $+1$ and $2k$ equal to $-1$.
+For~(b), orthogonality of row $i \ge 3$ to rows $0, 1, 2$ yields
+\[
+  s_{i,0} + s_{i,1} - s_{i,2} - s_{i,3} = 0, \qquad
+  s_{i,0} - s_{i,1} + s_{i,2} - s_{i,3} = 0, \qquad
+  s_{i,0} - s_{i,1} - s_{i,2} + s_{i,3} = 0.
+\]
+Adding these equations in pairs forces $s_{i,0} = s_{i,1} = s_{i,2} = s_{i,3} =: s_i$. Since $s_i$ is the sum of $k$ elements of $\{-1, +1\}$, we have $s_i \equiv k \pmod{2}$ and $r_i = 4 s_i$.
+For~(c), Hadamard orthogonality $N^\top N = m I_m$ gives
+\[
+  \sum_{i=0}^{m-1} r_i^2 \;=\; \one^\top N^\top N \one \;=\; m\,\one^\top \one \;=\; m^2 \;=\; 16 k^2.
+\]
+Since $r_0 = r_1 = r_2 = 0$ and $r_i = 4 s_i$ for $i \ge 3$, dividing by $16$ gives $\sum_{i=3}^{m-1} s_i^2 = k^2$, and $\nu(N) = \sum_{i=3}^{m-1} r_i = 4 \sum_{i=3}^{m-1} s_i$.
+For~(d), every integer $s \equiv k \pmod{2}$ satisfies $(s - t)(s - (t + 2)) \ge 0$, since no integer of parity $k$ lies strictly between $t$ and $t + 2$. Expanding gives $(2t + 2) s \le s^2 + t(t+2)$ with equality if and only if $s \in \{t, t+2\}$. Summing over $i = 3, \dots, m - 1$ and using $\sum s_i^2 = k^2$ yields $(2t+2)\sum_{i=3}^{m-1} s_i \le k^2 + (m-3)t(t+2)$, proving~\eqref{eq:nu-star}.
+\end{proof}
+
+\begin{corollary}[Sharpness at $m = 108$]\label{cor:m108-opt}
+For $m = 108$ ($k = 27$ odd, $m - 3 = 105$), choosing $t = 1$ gives $105 \cdot 1^2 \le 729 < 105 \cdot 3^2$ and
+\[
+  \nu_{108}^* \;=\; 4 \cdot \frac{27^2 + 105 \cdot 3}{4} \;=\; 729 + 315 \;=\; 1044,
+\]
+attained uniquely by the row-sum spectrum $27$ rows with $r_i = 4$ ($s_i = 1$) and $78$ rows with $r_i = 12$ ($s_i = 3$).
+Consequently, no $3$-normalized Hadamard matrix of order $108$ can have excess strictly greater than $1044$, and no Orrick--Solomon Theorem 3.1 construction at order $109$ can exceed $\mu_{108}^* = (216 + 1044)/4 = 315$.
+\end{corollary}
+
+\subsection{Block Schur Complement Proof of Orrick--Solomon Theorem 3.1}
+
+Given a $3$-normalized Hadamard matrix $N \in \{-1, +1\}^{4k \times 4k}$, define indicator vectors $e_3, e_k \in \Q^{4k}$ by $(e_3)_i = 1$ for $i < 3$ ($0$ otherwise) and $(e_k)_j = 1$ for $j < k$ ($0$ otherwise), and the diagonal sign matrix $D_k = \mathrm{diag}(d)$ with $d_j = -1$ for $j < k$ and $d_j = +1$ for $j \ge k$.
+Form
+\begin{equation}\label{eq:gamma-def}
+  N' := N D_k, \qquad
+  N'' := N' + 2 e_3 e_k^\top, \qquad
+  \Gamma(N) := \begin{pmatrix} 1 & -\one^\top \\ \one & N'' \end{pmatrix} \in \{-1, +1\}^{(4k+1)\times(4k+1)}.
+\end{equation}
+Since $N_{i,j} = +1$ on $\{0,1,2\} \times B_0$, we have $N'_{i,j} = -1$ on that $3 \times k$ block, so adding $2 e_3 e_k^\top$ flips those $3k$ entries back to $+1$ and preserves $\Gamma(N) \in \{-1, +1\}^{(4k+1)\times(4k+1)}$.
+
+\begin{theorem}[Orrick--Solomon Theorem 3.1~\cite{OrrickSolomon2007}; block Schur proof]\label{thm:os31}
+For any $3$-normalized Hadamard matrix $N$ of order $m = 4k$ ($k \ge 1$) with excess $\nu = \nu(N)$,
+\begin{equation}\label{eq:os-abs-det}
+  \abs{\det \Gamma(N)} \;=\; 2^{4k}\,\abs{\mu}\,k^{2k-1}, \qquad \mu \;=\; \frac{2m + \nu}{4} \in \Z.
+\end{equation}
+\end{theorem}
+
+\begin{proof}[Proof outline (formalized in Lean 4)]
+Instead of applying the Sherman--Morrison formula to invert the rank-$1$ update $N'' = N' + 2 e_3 e_k^\top$, we embed $\Gamma(N)$ inside a $(2 + 4k) \times (2 + 4k)$ block matrix whose $(2,2)$ block is simply $N'$:
+\[
+  M \;:=\; \begin{pmatrix} A & B \\ C & N' \end{pmatrix}, \qquad
+  A = \begin{pmatrix} 1 & 0 \\ 0 & 1 \end{pmatrix}, \quad
+  B = \begin{pmatrix} -\one^\top \\ -2 e_k^\top \end{pmatrix}, \quad
+  C = \begin{pmatrix} \one & e_3 \end{pmatrix}.
+\]
+Note that $N'$ is orthogonal up to scale: $(N')^\top = D_k N^\top$ satisfies $N' (N')^\top = N D_k^2 N^\top = 4k I_{4k}$, so $(N')^{-1} = \frac{1}{4k} (N')^\top$ and $\det(N')^2 = (4k)^{4k} = 2^{8k} k^{4k}$.
+By the Schur complement determinant identity with respect to the $(1,1)$ block $A = I_2$ (applied selectively to the second coordinate), eliminating the second row and column transforms $N'$ into $N' - e_3(-2 e_k^\top) = N''$ without changing the determinant:
+\[
+  \det M \;=\; \det \Gamma(N).
+\]
+On the other hand, applying the $2 \times 2$ block Schur complement with respect to the invertible $(2,2)$ block $N'$ yields
+\[
+  \det M \;=\; \det(N') \cdot \det\!\bigl(A - B (N')^{-1} C\bigr)
+          \;=\; \det(N') \cdot \det\!\left(I_2 - \frac{1}{4k}\, B (N')^\top C\right).
+\]
+Using the exact $3$-normalization structure of $N$, the four entries of $B (N')^\top C$ evaluate symbolically to:
+\begin{align*}
+  \one^\top (N')^\top \one &= \nu - 2 \sum_{i=0}^{m-1} \sum_{j < k} N_{i,j} = \nu - 2\left(3k + \frac{\nu}{4}\right) = \frac{\nu}{2} - 6k, \\
+  \one^\top (N')^\top e_3 &= -3k + 3k + 3k - 3k \text{ (summed over rows } 0,1,2\text{)} = -6k, \\
+  e_k^\top (N')^\top \one &= -\left(3k + \frac{\nu}{4}\right), \qquad
+  e_k^\top (N')^\top e_3 = -3k.
+\end{align*}
+Hence the $2 \times 2$ Schur complement matrix is explicitly
+\[
+  S \;:=\; I_2 - \frac{1}{4k}\, B (N')^\top C
+  \;=\; \begin{pmatrix}
+    1 + \dfrac{\nu - 12k}{8k} & -\dfrac{3}{2} \\[8pt]
+    -\dfrac{12k + \nu}{8k} & -\dfrac{1}{2}
+  \end{pmatrix},
+\]
+whose determinant simplifies identically to
+\[
+  \det S \;=\; -\frac{1}{2}\!\left(1 + \frac{\nu - 12k}{8k}\right) - \frac{3}{2}\!\left(\frac{12k + \nu}{8k}\right)
+  \;=\; -\frac{8k + \nu}{4k} \;=\; -\frac{\mu}{k}.
+\]
+Squaring gives $(\det \Gamma(N))^2 = (\det N')^2 (\det S)^2 = (2^{8k} k^{4k}) (\mu^2 / k^2) = \bigl(2^{4k}\,\mu\,k^{2k-1}\bigr)^2$, and taking non-negative square roots yields~\eqref{eq:os-abs-det}.
+\end{proof}
+
+\begin{remark}
+This block-Schur formulation avoids constructing an explicit matrix inverse for $N''$ and translates directly into Mathlib using the lemmas {\small\texttt{Matrix.det\_\allowbreak fromBlocks\textsubscript{22}}} and {\small\texttt{Matrix.det\_\allowbreak fromBlocks\textsubscript{11}}} over $\Q$, followed by an exact ring-homomorphism lift from $\Z$ to $\Q$.
+\end{remark}
+
+\section{Main Results}
+
+\begin{theorem}[Seven certified lower bounds for $n \equiv 1 \pmod{4}$]\label{thm:main}
+For each of the seven orders $n \in \{81, 89, 93, 97, 105, 109, 117\}$, there exists an explicit sign matrix $X_n \in \{-1, +1\}^{n \times n}$ whose exact integer determinant satisfies:
+\begin{align*}
+  \abs{\det X_{81}}  &= 2^{80}  \cdot 204 \cdot 20^{39}, &
+  \abs{\det X_{89}}  &= 2^{88}  \cdot 226 \cdot 22^{43}, &
+  \abs{\det X_{93}}  &= 2^{92}  \cdot 243 \cdot 23^{45}, \\
+  \abs{\det X_{97}}  &= 2^{96}  \cdot 264 \cdot 24^{47}, &
+  \abs{\det X_{105}} &= 2^{104} \cdot 290 \cdot 26^{51}, &
+  \abs{\det X_{109}} &= 2^{108} \cdot 315 \cdot 27^{53}, \\
+  \abs{\det X_{117}} &= 2^{116} \cdot 335 \cdot 29^{57}.
+\end{align*}
+Each existence statement is formally proved as a kernel-checked theorem in Lean 4 + Mathlib (\texttt{OrrickSolomon.exists\_record\_n81} through \texttt{exists\_record\_n117}).
+\end{theorem}
+
+Table~\ref{tab:main-results} summarizes all seven new reduced determinants $D(X_n) = \mu\,k^{2k-1}$, compares them with Orrick's previously best-known lower bounds~\cite{OrrickTables}, and reports the Barba efficiency ratio $R_B = D(X_n) / B_n = \mu / (k\sqrt{2n - 1})$ as well as proximity to the $3$-normalized theoretical ceiling $\nu_m^*$ of Proposition~\ref{prop:nu-bound}.
+Figure~\ref{fig:gains-barba} visualizes the relative gains and Barba ratios across all seven orders.
+
+\begin{table}[htbp]
+\centering
+\caption{Verified lower bounds for $n = 4k+1$ compared with Orrick (2003--2005)~\cite{OrrickTables}, Barba's upper bound $B_n = \sqrt{2n-1}\,k^{2k}$, and the exact $3$-normalized excess ceiling $\nu_m^*$ from Proposition~\ref{prop:nu-bound}.}
+\label{tab:main-results}
+\footnotesize
+\setlength{\tabcolsep}{3.4pt}
+\begin{tabular}{@{}rrr rr r ll rr@{}}
+\toprule
+$n$ & $m$ & $k$ & $\nu(N_m)$ & $\nu_m^*$ & $\mu$ & $D(X_n) = \mu k^{2k-1}$ & Orrick $D_{\mathrm{prev}}$ & Gain & $R_B$ \\
+\midrule
+ 81 &  80 & 20 &  656 &  672 & 204 & $204 \cdot 20^{39}\ (1.122 \times 10^{53})$ & $196 \cdot 20^{39}\ (1.078 \times 10^{53})$ & $+4.08\%$  & $0.8039$ \\
+ 89 &  88 & 22 &  728 &  776 & 226 & $226 \cdot 22^{43}\ (1.198 \times 10^{60})$ & $220 \cdot 22^{43}\ (1.166 \times 10^{60})$ & $+2.73\%$  & $0.7721$ \\
+ 93 &  92 & 23 &  788 &  796 & 243 & $243 \cdot 23^{45}\ (4.606 \times 10^{63})$ & $239 \cdot 23^{45}\ (4.531 \times 10^{63})$ & $+1.67\%$  & $0.7768$ \\
+ 97 &  96 & 24 &  864 &  880 & 264 & $264 \cdot 24^{47}\ (1.957 \times 10^{67})$ & $256 \cdot 24^{47}\ (1.897 \times 10^{67})$ & $+3.12\%$  & $0.7918$ \\
+105 & 104 & 26 &  952 &  984 & 290 & $290 \cdot 26^{51}\ (4.227 \times 10^{74})$ & $3.8474 \times 10^{74}$                     & $+9.87\%$  & $0.7715$ \\
+109 & 108 & 27 & \textbf{1044} & \textbf{1044} & \textbf{315} & $315 \cdot 27^{53}\ (2.294 \times 10^{78})$ & $1.8775 \times 10^{78}$ & \textbf{$+22.18\%$} & $0.7920$ \\
+117 & 116 & 29 & 1108 & 1180 & 335 & $335 \cdot 29^{57}\ (7.616 \times 10^{85})$ & $7.2315 \times 10^{85}$                     & $+5.32\%$  & $0.7568$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig1_gains_barba.pdf}
+  \caption{(a) Relative determinant improvement over Orrick (2003--2005)~\cite{OrrickTables} across all seven orders, peaking at $+22.18\%$ for $n = 109$. (b) Comparison of Barba efficiency ratios $R_B = D(X_n) / B_n$; order $n = 81$ surpasses $0.80\,B_{81}$, and orders $97$ and $109$ exceed $0.79\,B_n$.}
+  \label{fig:gains-barba}
+\end{figure}
+
+\subsection{Comparison with Bordered-Hadamard Barriers and Row-Sum Spectra}
+
+Table~\ref{tab:barriers} compares the effective excess $m + \nu(N_m)$ of each witness against the Kounias--Farmakis upper bound $\sigma_m^*$~\cite{KouniasFarmakis1988,OrrickTables} and Best's unconditional upper bound $m\sqrt{m}$~\cite{Best1977} for bordered Hadamard matrices of order $m + 1$, alongside the exact distribution of non-header row sums $\{r_i : 3 \le i < m\}$.
+Figure~\ref{fig:excess-bounds} plots the normalized effective excess $(m+\nu)/(m\sqrt{m})$ against these barriers and the $3$-normalized ceiling $(m+\nu_m^*)/(m\sqrt{m})$.
+
+\begin{table}[htbp]
+\centering
+\caption{Effective excess $m + \nu(N_m)$ vs. Kounias--Farmakis ($\sigma_m^*$) and Best ($m\sqrt{m}$) bordered-Hadamard ceilings, together with the exact non-header row-sum spectrum ($r_i$ for $i \ge 3$; the three header rows always have $r_0 = r_1 = r_2 = 0$).}
+\label{tab:barriers}
+\footnotesize
+\setlength{\tabcolsep}{4.2pt}
+\begin{tabular}{@{}rr rrr cc l@{}}
+\toprule
+$n$ & $m$ & $m + \nu$ & $\sigma_m^*$ (KF) & $m\sqrt{m}$ (Best) & $> \sigma_m^*$ & $> m\sqrt{m}$ & Non-header row-sum spectrum ($r_i$, $i \ge 3$) \\
+\midrule
+ 81 &  80 &  736 &  704 &  715.54 & Yes & \textbf{Yes} & $0^3,\, 8^{67},\, 16^{6},\, 24^{1}$ \\
+ 89 &  88 &  816 &  812 &  825.51 & Yes & No           & $0^9,\, 8^{61},\, 16^{15}$ \\
+ 93 &  92 &  880 &  872 &  882.43 & Yes & No           & $4^{36},\, 12^{52},\, 20^{1}$ \\
+ 97 &  96 &  960 &  932 &  940.60 & Yes & \textbf{Yes} & $0^3,\, 8^{72},\, 16^{18}$ \\
+105 & 104 & 1056 & 1056 & 1060.60 & Tie & No           & $0^6,\, 8^{72},\, 16^{22},\, 24^{1}$ \\
+109 & 108 & 1152 & 1116 & 1122.37 & Yes & \textbf{Yes} & $4^{27},\, 12^{78}$ \ (exact optimum $\nu = \nu_{108}^*$) \\
+117 & 116 & 1224 & 1244 & 1249.36 & No  & No           & $4^{39},\, 12^{67},\, 20^{6},\, 28^{1}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.88\textwidth]{figures/fig2_excess_bounds.pdf}
+  \caption{Normalized effective excess $(m+\nu(N_m))/(m\sqrt{m})$ relative to Best's absolute bordered-Hadamard barrier ($1.0$), the Kounias--Farmakis barrier $\sigma_m^*/(m\sqrt{m})$, and the $3$-normalized ceiling $(m+\nu_m^*)/(m\sqrt{m})$. Orders $n = 81, 97, 109$ strictly surpass Best's ceiling, and $n = 109$ saturates the $3$-normalized ceiling with zero gap.}
+  \label{fig:excess-bounds}
+\end{figure}
+
+Figure~\ref{fig:witness-structure} displays the optimal $108 \times 108$ witness $N_{108}$, the corresponding $109 \times 109$ sign matrix $\Gamma(N_{108})$, and its two-level non-header row-sum spectrum $\{4^{27}, 12^{78}\}$, illustrating how the $3$-normalized header rows and quarter-block structure interact with the rank-$1$ flip in $\Gamma(N_{108})$.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig3_witness_structure.pdf}
+  \caption{(a) Optimal $3$-normalized Hadamard matrix $N_{108}$ ($\nu = \nu_{108}^* = 1044$), with the three canonical header rows separated by the red line and the four $k = 27$ column blocks delimited by dashed lines. (b) Resulting $109 \times 109$ sign matrix $\Gamma(N_{108})$ with border (teal) and rank-$1$ flipped $3 \times 27$ block (red box). (c) Exact row-sum spectrum of $N_{108}$ saturating $\sum_{i=3}^{107} s_i^2 = 27^2$.}
+  \label{fig:witness-structure}
+\end{figure}
+
+\section{Independent Multi-Stack Verification and Lean 4 Formalization}
+
+To ensure that every claimed determinant lower bound is verified beyond any reasonable doubt---independent of how the witness matrices were discovered---we certify all seven witnesses across four complementary stacks (Figure~\ref{fig:pipeline}).
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig4_cert_pipeline.pdf}
+  \caption{End-to-end verification architecture combining pure-kernel Lean 4 + Mathlib certification with independent read-only Python (exact Bareiss) and C99 ($10$-prime $310$-bit CRT) verifiers.}
+  \label{fig:pipeline}
+\end{figure}
+
+\subsection{Stack 1: Zero-Gap End-to-End Formal Proof in Lean 4 + Mathlib}
+
+The complete formal proof resides in \texttt{lean/HadamardMaxDet/EndToEnd.lean} (1,336 lines, Lean 4.36.0 + Mathlib \texttt{v4.36.0}) and is structured into three tightly linked layers:
+
+\begin{enumerate}[leftmargin=1.8em,itemsep=3pt]
+  \item \textbf{Symbolic Theorem 3.1 over $\Q$ and $\Z$ (\texttt{orrick\_solomon\_int\_abs\_det}).}
+  We formalize Definition~\ref{def:3norm}, the block matrix $M$, and the Schur complement identity in Mathlib (\texttt{Matrix.det\_fromBlocks\textsubscript{22}} and \texttt{Matrix.det\_fromBlocks\textsubscript{11}}) to prove
+  \[
+    \bigl(\det \Gamma_{\Q}(N)\bigr)^2 \;=\; \bigl(2^{4k}\,\mu\,k^{2k-1}\bigr)^2
+  \]
+  for every $k > 0$ and every $3$-normalized Hadamard matrix $N$ of order $4k$.
+  Casting through \texttt{Int.castRingHom} $\Q$ and taking absolute values in $\Z$ yields \texttt{orrick\_solomon\_int\_abs\_det}:
+  $\abs{(\texttt{gammaMatrixInt}\ k\ N).\texttt{det}} = 2^{4k}\,\mu\,k^{2k-1}$.
+
+  \item \textbf{Formally verified SWAR bit-parallel popcount and bitmatrix checker.}
+  Representing each row of an $m \times m$ sign matrix ($m \le 128$) as a pair \texttt{(lo, hi) : UInt64 $\times$ UInt64} where bit $c$ equals $1$ iff $N_{i,c} = -1$, pairwise inner products reduce to Hamming weights of bitwise XORs: $\langle r_i, r_j \rangle = m - 2\,\mathrm{pop128}(r_i \oplus r_j)$.
+  Rather than trusting an unverified popcount routine or invoking \texttt{native\_decide}, we prove the exact arithmetic correctness of the $64$-bit SWAR popcount function \texttt{pop64} bit-by-bit in the Lean kernel (\texttt{pop64\_eq\_sum}, \texttt{pop128\_eq\_sum}) and prove full soundness of the executable predicate \texttt{checkWitness k nu rows}:
+  \begin{itemize}[leftmargin=1.5em,itemsep=1pt]
+    \item exact length $4k$ and zero-padding of unused high bits $[4k, 128)$,
+    \item exact canonical $3$-normalization of rows $0, 1, 2$ (\texttt{checkFirst3\_sound}),
+    \item exact pairwise orthogonality $\mathrm{pop128}(r_i \oplus r_j) = 2k$ for all $i < j$ (\texttt{checkListOrth\_sound}),
+    \item exact excess $2 \sum_i \mathrm{pop128}(r_i) + \nu = (4k)^2$.
+  \end{itemize}
+
+  \item \textbf{Pure-kernel existential theorems (\texttt{exists\_record\_n81}--\texttt{exists\_record\_n117}).}
+  Combining the checker soundness proof with {\small\texttt{orrick\_\allowbreak solomon\_\allowbreak int\_\allowbreak abs\_det}} and the index equivalence {\small\texttt{Unit $\oplus$ Fin (4*k) $\simeq$ Fin (4*k+1)}} yields the bridging theorem {\small\texttt{exists\_\allowbreak pm1\_\allowbreak det\_\allowbreak of\_\allowbreak checkWitness}}.
+  Each concrete witness $W_m$ is then discharged purely inside the Lean kernel by \texttt{by decide} (no \texttt{native\_decide}, no \texttt{sorry}, no custom axioms).
+\end{enumerate}
+
+Running \texttt{lake build} compiles cleanly with zero errors and zero warnings, and the axiom audit script \texttt{CheckAxioms.lean} confirms that {\small\texttt{orrick\_\allowbreak solomon\_\allowbreak int\_\allowbreak abs\_det}}, {\small\texttt{exists\_\allowbreak pm1\_\allowbreak det\_\allowbreak of\_\allowbreak checkWitness}}, and all seven existential theorems depend strictly on the standard axioms \texttt{propext}, \texttt{Classical.choice}, and \texttt{Quot.sound}.
+
+\subsection{Stack 2: Independent Python Exact Bareiss Verifier}
+
+The standalone script \texttt{verifiers/verify\_exact.py} uses only the Python 3 standard library.
+For each of the seven ASCII witness files in \texttt{witnesses/}, it checks the SHA-256 digest against \texttt{witnesses/SHA256SUMS}, checks all entries in $\{-1, +1\}$, verifies $N_m N_m^\top = m I_m$, canonical $3$-normalization, and exact excess $\nu(N_m)$, explicitly constructs the $(m+1)\times(m+1)$ matrix $\Gamma(N_m)$, and computes $\abs{\det \Gamma(N_m)}$ directly via fraction-free Bareiss elimination in arbitrary-precision Python integers (asserting exact divisibility at every pivot step).
+All seven exact determinants agree digit-for-digit with $2^{4k}\,\mu\,k^{2k-1}$ in under $2$ seconds.
+
+\subsection{Stack 3: Independent C99 $10$-Prime $310$-Bit CRT Verifier}
+
+The standalone C99 verifier {\small\texttt{verifiers/verify\_c99.c}} compiles cleanly under {\small\texttt{cc -O3 -std=c99 -Wall -Wextra -Werror}}.
+Independently of both Python and Lean 4, it parses each witness file, verifies entries, orthogonality, $3$-normalization, and excess, constructs $\Gamma(N_m)$ explicitly, and computes $\det(\Gamma(N_m)) \bmod p$ via Gaussian elimination over $\mathbb{F}_p$ for ten distinct $31$-bit primes $p \in [2147483477, 2147483647]$ (combined Chinese Remainder Theorem modulus $> 2^{309}$).
+All $7 \times 10 = 70$ modular determinant checks pass with zero errors.
+
+\subsection{Stack 4: High-Precision Directed-Rounding Interval Audit}
+
+In addition to exact integer determinant certification, all irrational ratios reported in Tables~\ref{tab:main-results} and~\ref{tab:barriers}---the Barba ratios $R_B = \mu / (k\sqrt{2n-1})$, strict improvements over Orrick's tabulated values (using conservative strict upper enclosures $\mu_{\mathrm{prev}} < 264, 258, 319$ for the three $10$-digit scientific-notation entries at $n = 105, 109, 117$), and the strict inequalities $m + \nu > m\sqrt{m}$ at $n = 81, 97, 109$---were verified in $16{,}384$-bit outward-rounded interval arithmetic, confirming all inequalities with zero undecided predicates.
+Note that the Best-barrier inequalities $m + \nu > m\sqrt{m}$ are also elementary exact integer inequalities $(m + \nu)^2 > m^3$:
+\begin{align*}
+  736^2  &= 541{,}696 > 512{,}000 = 80^3, \\
+  960^2  &= 921{,}600 > 884{,}736 = 96^3, \\
+  1152^2 &= 1{,}327{,}104 > 1{,}259{,}712 = 108^3.
+\end{align*}
+
+\section{Reproducibility and Data Availability}
+
+All seven canonical $3$-normalized witness matrices, their SHA-256 checksums, the independent Python and C99 verifiers, the self-contained Lean 4 + Mathlib formal proof, and the GitHub Actions continuous integration workflow are publicly archived at:
+\begin{center}
+\url{https://github.com/ivan-fr/hadamard-maxdet-records-lean4}
+\end{center}
+
+Table~\ref{tab:sha256} lists the exact SHA-256 hashes of all seven witness files.
+Every verification stack can be reproduced from a clean clone via:
+{\small
+\begin{verbatim}
+(cd witnesses && sha256sum -c SHA256SUMS)
+python3 verifiers/verify_exact.py
+cc -O3 -std=c99 -Wall -Wextra -Werror verifiers/verify_c99.c -o verify_c99
+./verify_c99 witnesses
+cd lean && lake exe cache get && lake build && lake env lean CheckAxioms.lean
+\end{verbatim}
+}
+
+\begin{table}[htbp]
+\centering
+\caption{Cryptographic SHA-256 checksums of the seven canonical $3$-normalized witness files in \texttt{witnesses/}.}
+\label{tab:sha256}
+\footnotesize
+\begin{tabular}{@{}rr l l@{}}
+\toprule
+$n$ & $m$ & Witness file & SHA-256 digest \\
+\midrule
+ 81 &  80 & \texttt{N\_80\_nu656.txt}   & \texttt{c15acc6ff67b3fd0b159d4db9578c87be59c645d0255e213cbe035ca2e841030} \\
+ 89 &  88 & \texttt{N\_88\_nu728.txt}   & \texttt{a4e747d67d49f66ea37f2ba5bac8c15d90cd132feabff6106e7cab5b7b0ea479} \\
+ 93 &  92 & \texttt{N\_92\_nu788.txt}   & \texttt{cdcf8d6cba15cb1bb362da403bb66a5d90e339c6a089937e78d59f288d8432df} \\
+ 97 &  96 & \texttt{N\_96\_nu864.txt}   & \texttt{d2fb8dc162d23d3a4ee5ba13bcb031763877c8aaf4ee0fd3f11ca0d967a33068} \\
+105 & 104 & \texttt{N\_104\_nu952.txt}  & \texttt{383aee9c39cd44e4c128f312d26ec8252598a512e3a45de8e67fdf359c4cb59f} \\
+109 & 108 & \texttt{N\_108\_nu1044.txt} & \texttt{b44af5a2db9f65dcfbd8a16102968559f4280be86edab0c4bfdd7c3413c13f16} \\
+117 & 116 & \texttt{N\_116\_nu1108.txt} & \texttt{aa61673289dc3191c7e629ee97f3021952fcae7a4001ede6cbc9882e7053399a} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{thebibliography}{99}
+
+\bibitem{Hadamard1893}
+J.~Hadamard,
+\emph{R\'{e}solution d'une question relative aux d\'{e}terminants},
+Bull. Sci. Math. \textbf{17} (1893), 240--246.
+
+\bibitem{Barba1933}
+G.~Barba,
+\emph{Intorno al teorema di Hadamard sui determinanti a valore massimo},
+Giorn. Mat. Battaglini \textbf{71} (1933), 70--86.
+
+\bibitem{Ehlich1964}
+H.~Ehlich,
+\emph{Determinantenabsch\"{a}tzungen f\"{u}r bin\"{a}re Matrizen},
+Math. Z. \textbf{83} (1964), 123--132.
+
+\bibitem{Best1977}
+M.~R.~Best,
+\emph{The excess of a Hadamard matrix},
+Indag. Math. (Proc. Kon. Ned. Akad. Wetensch. Ser. A) \textbf{39} (1977), no.~5, 357--361.
+
+\bibitem{FarmakisKounias1987}
+N.~Farmakis and S.~Kounias,
+\emph{The excess of Hadamard matrices and optimal designs},
+Discrete Math. \textbf{67} (1987), no.~2, 165--176.
+
+\bibitem{KouniasFarmakis1988}
+S.~Kounias and N.~Farmakis,
+\emph{On the excess of Hadamard matrices},
+Discrete Math. \textbf{68} (1988), no.~1, 59--69.
+
+\bibitem{OrrickTables}
+W.~P.~Orrick,
+\emph{The Hadamard maximal determinant problem},
+online tables and records, Indiana University, 2003--2005 (archived).
+
+\bibitem{OrrickSolomon2007}
+W.~P.~Orrick and B.~Solomon,
+\emph{Large-determinant sign matrices of order $4k+1$},
+Discrete Math. \textbf{307} (2007), no.~2, 226--236, arXiv:math/0311292.
+
+\bibitem{BEHO2021}
+P.~Browne, R.~Egan, F.~Hegarty, and P.~\'{O}~Cath\'{a}in,
+\emph{A survey of the Hadamard maximal determinant problem},
+Electron. J. Combin. \textbf{28} (2021), no.~4, \#P4.41, arXiv:2104.06756.
+
+\bibitem{ButbaiaGukov2026}
+G.~Butbaia, J.~Tan, P.~Vipulanandan, X.~Huang, T.~Saunders-A'Court, L.~Fagan, D.~Passaro, M.~Tarquini, and S.~Gukov,
+\emph{New records for the Hadamard maximal determinant problem},
+arXiv:2608.22518 [math.CO], 2026.
+
+\bibitem{Lean4}
+L.~de~Moura and S.~Ullrich,
+\emph{The Lean 4 theorem prover and programming language},
+in Automated Deduction -- CADE 28, Lecture Notes in Comput. Sci., vol.~12699, Springer, 2021, pp.~625--635.
+
+\bibitem{Mathlib}
+The mathlib Community,
+\emph{The Lean mathematical library},
+in Proc. 9th ACM SIGPLAN Int. Conf. Certified Programs and Proofs (CPP 2020), ACM, 2020, pp.~367--381.
+
+\end{thebibliography}
+
+\end{document}
